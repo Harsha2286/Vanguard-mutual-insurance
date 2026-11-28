@@ -45,7 +45,7 @@ Maven projects that all share one PostgreSQL database, `vanguard-mutual`.
 * **settlement-service** — owns the `settlement` table and executes payouts.
 
 Every service except this Auth is an OAuth2 **resource server** that validates the
-JWT locally using a shared HMAC secret (`jwt.secret` in each
+JWT locally using an shared HMAC secret (`jwt.secret` in each
 `application.properties` — keep these identical across services). The Gateway
 itself does not validate tokens; it just routes and load-balances, exactly
 like the brief asks.
