@@ -1,0 +1,250 @@
+### ==============================================================================
+### VANGUARD MUTUAL INSURANCE - REST CLIENT HTTP REQUESTS
+### Compatible with VS Code "REST Client" extension & IntelliJ HTTP Client
+### ==============================================================================
+
+@gateway = http://localhost:8080
+@eureka = http://localhost:9000
+@authDirect = http://localhost:8081
+@policyDirect = http://localhost:8082
+@claimDirect = http://localhost:8083
+@settlementDirect = http://localhost:8084
+
+### ------------------------------------------------------------------------------
+### 1. EUREKA SERVICE DISCOVERY (Direct Port 9000)
+### ------------------------------------------------------------------------------
+
+### View Eureka Registry UI (Open in Browser)
+GET {{eureka}}/ HTTP/1.1
+
+### Get All Registered Applications in Eureka (JSON)
+GET {{eureka}}/eureka/apps HTTP/1.1
+Accept: application/json
+
+
+### ------------------------------------------------------------------------------
+### 2. AUTH SERVICE (Via Gateway Port 8080 /auth/**)
+### ------------------------------------------------------------------------------
+
+### 2.1 Register Admin User
+POST {{gateway}}/auth/register HTTP/1.1
+Content-Type: application/json
+
+{
+  "username": "admin_user",
+  "password": "Password123!",
+  "role": "ADMIN"
+}
+
+### 2.2 Register Policyholder User
+POST {{gateway}}/auth/register HTTP/1.1
+Content-Type: application/json
+
+{
+  "username": "john_doe",
+  "password": "Password123!",
+  "role": "POLICYHOLDER"
+}
+
+### 2.3 Register Claims Adjuster User
+POST {{gateway}}/auth/register HTTP/1.1
+Content-Type: application/json
+
+{
+  "username": "sarah_adjuster",
+  "password": "Password123!",
+  "role": "ADJUSTER"
+}
+
+### 2.4 Login as Admin (Obtain JWT Token)
+# @name adminLogin
+POST {{gateway}}/auth/login HTTP/1.1
+Content-Type: application/json
+
+{
+  "username": "admin_user",
+  "password": "Password123!"
+}
+
+### Store Token Variable from Login Response
+@adminToken = {{adminLogin.response.body.token}}
+
+### 2.5 Login as Policyholder (Obtain JWT Token)
+# @name userLogin
+POST {{gateway}}/auth/login HTTP/1.1
+Content-Type: application/json
+
+{
+  "username": "john_doe",
+  "password": "Password123!"
+}
+
+### Store Token Variable
+@userToken = {{userLogin.response.body.token}}
+
+### 2.6 Login Failure Test (Invalid Password - Returns 401)
+POST {{gateway}}/auth/login HTTP/1.1
+Content-Type: application/json
+
+{
+  "username": "john_doe",
+  "password": "wrong_password"
+}
+
+
+### ------------------------------------------------------------------------------
+### 3. POLICY SERVICE (Via Gateway Port 8080 /policies/**)
+### ------------------------------------------------------------------------------
+
+### 3.1 Create a New Active Policy ($25,000 coverage)
+# @name createPolicy
+POST {{gateway}}/policies HTTP/1.1
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{
+  "userId": 1,
+  "coverageAmount": 25000.00,
+  "policyStatus": "ACTIVE"
+}
+
+### Store Created Policy ID
+@policyId = {{createPolicy.response.body.id}}
+
+### 3.2 Get All Policies
+GET {{gateway}}/policies HTTP/1.1
+Authorization: Bearer {{adminToken}}
+
+### 3.3 Get Policy by ID
+GET {{gateway}}/policies/{{policyId}} HTTP/1.1
+Authorization: Bearer {{adminToken}}
+
+### 3.4 Update Policy Coverage or Status
+PUT {{gateway}}/policies/{{policyId}} HTTP/1.1
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{
+  "coverageAmount": 30000.00,
+  "policyStatus": "ACTIVE"
+}
+
+### 3.5 Test Policy Validation (Negative Amount - Returns 400 Bad Request)
+POST {{gateway}}/policies HTTP/1.1
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{
+  "userId": 1,
+  "coverageAmount": -500.00,
+  "policyStatus": "ACTIVE"
+}
+
+
+### ------------------------------------------------------------------------------
+### 4. CLAIM SERVICE (Via Gateway Port 8080 /claims/**)
+### ------------------------------------------------------------------------------
+
+### 4.1 Submit Valid Claim ($5,000 <= $25,000 policy coverage)
+### -> Automatically checks Policy via PolicyClient -> Becomes VALIDATED
+# @name submitValidClaim
+POST {{gateway}}/claims HTTP/1.1
+Content-Type: application/json
+Authorization: Bearer {{userToken}}
+
+{
+  "policyId": {{policyId}},
+  "claimAmount": 5000.00
+}
+
+### Store Valid Claim ID
+@validClaimId = {{submitValidClaim.response.body.id}}
+
+### 4.2 Submit Excess Claim ($50,000 > $25,000 policy coverage)
+### -> Exceeds policy limit -> Automatically marked REJECTED
+POST {{gateway}}/claims HTTP/1.1
+Content-Type: application/json
+Authorization: Bearer {{userToken}}
+
+{
+  "policyId": {{policyId}},
+  "claimAmount": 50000.00
+}
+
+### 4.3 Get All Claims
+GET {{gateway}}/claims HTTP/1.1
+Authorization: Bearer {{adminToken}}
+
+### 4.4 Get Claim by ID
+GET {{gateway}}/claims/{{validClaimId}} HTTP/1.1
+Authorization: Bearer {{userToken}}
+
+### 4.5 Adjuster Approves Claim
+### -> Transitions VALIDATED to APPROVED
+### -> Automatically calls Settlement Service to create PENDING settlement!
+POST {{gateway}}/claims/{{validClaimId}}/approve HTTP/1.1
+Authorization: Bearer {{adminToken}}
+
+### 4.6 Adjuster Rejects Claim
+POST {{gateway}}/claims/{{validClaimId}}/reject HTTP/1.1
+Authorization: Bearer {{adminToken}}
+
+
+### ------------------------------------------------------------------------------
+### 5. SETTLEMENT SERVICE (Via Gateway Port 8080 /settlements/**)
+### ------------------------------------------------------------------------------
+
+### 5.1 Get All Settlements
+# @name getAllSettlements
+GET {{gateway}}/settlements HTTP/1.1
+Authorization: Bearer {{adminToken}}
+
+### 5.2 Create Settlement Manually (Optional)
+# @name createSettlement
+POST {{gateway}}/settlements HTTP/1.1
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{
+  "claimId": {{validClaimId}},
+  "approvedAmount": 5000.00,
+  "paymentStatus": "PENDING"
+}
+
+### Store Settlement ID (use created ID or first settlement ID)
+@settlementId = 1
+
+### 5.3 Get Settlement by ID
+GET {{gateway}}/settlements/{{settlementId}} HTTP/1.1
+Authorization: Bearer {{adminToken}}
+
+### 5.4 Execute Settlement Payout (Status: PENDING -> PAID)
+POST {{gateway}}/settlements/{{settlementId}}/pay HTTP/1.1
+Authorization: Bearer {{adminToken}}
+
+### 5.5 Test Duplicate Payout Protection (Returns 400 Bad Request because already PAID)
+POST {{gateway}}/settlements/{{settlementId}}/pay HTTP/1.1
+Authorization: Bearer {{adminToken}}
+
+
+### ------------------------------------------------------------------------------
+### 6. DIRECT MICROSERVICE ACCESS (Bypassing Gateway - For Debugging)
+### ------------------------------------------------------------------------------
+
+### Auth Direct (Port 8081)
+POST {{authDirect}}/auth/login HTTP/1.1
+Content-Type: application/json
+
+{
+  "username": "admin_user",
+  "password": "Password123!"
+}
+
+### Policy Direct (Port 8082)
+GET {{policyDirect}}/policies HTTP/1.1
+
+### Claim Direct (Port 8083)
+GET {{claimDirect}}/claims HTTP/1.1
+
+### Settlement Direct (Port 8084)
+GET {{settlementDirect}}/settlements HTTP/1.1
