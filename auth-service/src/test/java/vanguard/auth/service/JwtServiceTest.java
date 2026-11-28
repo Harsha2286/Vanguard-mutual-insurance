@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 
 class JwtServiceTest {
@@ -44,5 +45,13 @@ class JwtServiceTest {
 		String tampered = token.substring(0, token.length() - 5) + "ABCDE";
 
 		assertThrows(JwtException.class, () -> jwtService.validateToken(tampered));
+	}
+
+	@Test
+	void testValidateToken_ExpiredToken_ThrowsExpiredJwtException() {
+		ReflectionTestUtils.setField(jwtService, "expirationMs", -5000L); // expired 5 seconds ago
+		String token = jwtService.generateToken("expiredUser", "POLICYHOLDER");
+
+		assertThrows(ExpiredJwtException.class, () -> jwtService.validateToken(token));
 	}
 }

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -54,5 +55,19 @@ class JwtValidationServiceTest {
 				.compact();
 
 		assertThrows(JwtException.class, () -> jwtValidationService.validateToken(token));
+	}
+
+	@Test
+	void testValidateToken_ExpiredToken_ThrowsExpiredJwtException() {
+		var key = Keys.hmacShaKeyFor(secret.getBytes());
+		String expiredToken = Jwts.builder()
+				.subject("admin1")
+				.claim("role", "ADMIN")
+				.issuedAt(new Date(System.currentTimeMillis() - 10000))
+				.expiration(new Date(System.currentTimeMillis() - 1000)) // expired 1s ago
+				.signWith(key)
+				.compact();
+
+		assertThrows(ExpiredJwtException.class, () -> jwtValidationService.validateToken(expiredToken));
 	}
 }

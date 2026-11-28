@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 import vanguard.claim.model.Claim;
@@ -57,7 +58,7 @@ public class ClaimController {
 						.body(Map.of("status", "error", "message", "Claim " + id + " not found")));
 	}
 
-	@PostMapping("/{id}/approve")
+	@RequestMapping(value = "/{id}/approve", method = {RequestMethod.POST, RequestMethod.PUT})
 	public ResponseEntity<?> approveClaim(
 			@PathVariable Long id,
 			@RequestHeader(HttpHeaders.AUTHORIZATION) String authHeader) {
@@ -72,7 +73,7 @@ public class ClaimController {
 		return ResponseEntity.ok(result);
 	}
 
-	@PostMapping("/{id}/reject")
+	@RequestMapping(value = "/{id}/reject", method = {RequestMethod.POST, RequestMethod.PUT})
 	public ResponseEntity<?> rejectClaim(@PathVariable Long id) {
 		Map<String, Object> result = claimService.rejectClaim(id);
 		if ("error".equals(result.get("status"))) {

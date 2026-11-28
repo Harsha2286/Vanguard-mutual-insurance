@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 import vanguard.settlement.model.Settlement;
@@ -51,7 +52,7 @@ public class SettlementController {
 						.body(Map.of("status", "error", "message", "Settlement " + id + " not found")));
 	}
 
-	@PostMapping("/{id}/pay")
+	@RequestMapping(value = "/{id}/pay", method = {RequestMethod.POST, RequestMethod.PUT})
 	public ResponseEntity<?> pay(@PathVariable Long id) {
 		Map<String, Object> result = settlementService.pay(id);
 		if ("error".equals(result.get("status"))) {

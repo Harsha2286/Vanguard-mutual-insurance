@@ -21,6 +21,9 @@ GET {{eureka}}/ HTTP/1.1
 GET {{eureka}}/eureka/apps HTTP/1.1
 Accept: application/json
 
+### View Gateway Load Balancer Real-time Stats & Instance Breakdown
+GET {{gateway}}/gateway/stats HTTP/1.1
+
 
 ### ------------------------------------------------------------------------------
 ### 2. AUTH SERVICE (Via Gateway Port 8080 /auth/**)
