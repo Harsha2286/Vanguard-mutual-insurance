@@ -1,0 +1,17 @@
+.git
+.gitignore
+.metadata/
+.mvn-bin/
+target/
+*.class
+*.log
+.project
+.classpath
+.settings/
+*.iml
+.idea/
+frontend/node_modules/
+frontend/build/
+frontend/dist/
+terraform/.terraform/
+terraform/*.tfstate*

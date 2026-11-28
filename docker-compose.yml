@@ -1,0 +1,206 @@
+version: '3.8'
+
+networks:
+  vanguard-net:
+    driver: bridge
+
+volumes:
+  pgdata:
+    driver: local
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vanguard-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vanguard-mutual
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: vanguard_secure_password_2026!
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - vanguard-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d vanguard-mutual"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  eureka-server:
+    build:
+      context: ./eureka-server
+      dockerfile: Dockerfile
+    container_name: vanguard-eureka-server
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    environment:
+      SPRING_APPLICATION_NAME: eureka-server
+      SERVER_PORT: 9000
+      EUREKA_CLIENT_REGISTER_WITH_EUREKA: "false"
+      EUREKA_CLIENT_FETCH_REGISTRY: "false"
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:9000/eureka/
+      JAVA_OPTS: "-Xms64m -Xmx160m -XX:+UseSerialGC"
+    networks:
+      - vanguard-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9000/eureka/apps || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 320M
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: vanguard-api-gateway
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    environment:
+      SPRING_APPLICATION_NAME: api-gateway
+      SERVER_PORT: 8080
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:9000/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      JAVA_OPTS: "-Xms64m -Xmx160m -XX:+UseSerialGC"
+    networks:
+      - vanguard-net
+    deploy:
+      resources:
+        limits:
+          memory: 320M
+
+  auth-service:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    container_name: vanguard-auth-service
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_APPLICATION_NAME: AUTH-SERVICE
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/vanguard-mutual
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: vanguard_secure_password_2026!
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:9000/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      JWT_SECRET: VanguardMutualInsuranceSuperSecretSigningKey2026!
+      JAVA_OPTS: "-Xms64m -Xmx160m -XX:+UseSerialGC"
+    networks:
+      - vanguard-net
+    deploy:
+      resources:
+        limits:
+          memory: 320M
+
+  policy-service:
+    build:
+      context: ./policy-service
+      dockerfile: Dockerfile
+    container_name: vanguard-policy-service
+    restart: unless-stopped
+    ports:
+      - "8082:8082"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_APPLICATION_NAME: POLICY-SERVICE
+      SERVER_PORT: 8082
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/vanguard-mutual
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: vanguard_secure_password_2026!
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:9000/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      JWT_SECRET: VanguardMutualInsuranceSuperSecretSigningKey2026!
+      JAVA_OPTS: "-Xms64m -Xmx160m -XX:+UseSerialGC"
+    networks:
+      - vanguard-net
+    deploy:
+      resources:
+        limits:
+          memory: 320M
+
+  claim-service:
+    build:
+      context: ./claim-service
+      dockerfile: Dockerfile
+    container_name: vanguard-claim-service
+    restart: unless-stopped
+    ports:
+      - "8083:8083"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_APPLICATION_NAME: CLAIM-SERVICE
+      SERVER_PORT: 8083
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/vanguard-mutual
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: vanguard_secure_password_2026!
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:9000/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      JWT_SECRET: VanguardMutualInsuranceSuperSecretSigningKey2026!
+      JAVA_OPTS: "-Xms64m -Xmx160m -XX:+UseSerialGC"
+    networks:
+      - vanguard-net
+    deploy:
+      resources:
+        limits:
+          memory: 320M
+
+  settlement-service:
+    build:
+      context: ./settlement-service
+      dockerfile: Dockerfile
+    container_name: vanguard-settlement-service
+    restart: unless-stopped
+    ports:
+      - "8084:8084"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_APPLICATION_NAME: SETTLEMENT-SERVICE
+      SERVER_PORT: 8084
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/vanguard-mutual
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: vanguard_secure_password_2026!
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:9000/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      JWT_SECRET: VanguardMutualInsuranceSuperSecretSigningKey2026!
+      JAVA_OPTS: "-Xms64m -Xmx160m -XX:+UseSerialGC"
+    networks:
+      - vanguard-net
+    deploy:
+      resources:
+        limits:
+          memory: 320M
