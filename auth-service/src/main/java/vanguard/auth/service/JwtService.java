@@ -32,9 +32,16 @@ public class JwtService {
 	}
 
 	public String generateToken(String username, String role) {
+		return generateToken(username, role, null);
+	}
+
+	public String generateToken(String username, String role, Long userId) {
 		Map<String, Object> claims = new HashMap<>();
 		claims.put("username", username);
 		claims.put("role", role);
+		if (userId != null) {
+			claims.put("userId", userId);
+		}
 
 		return Jwts.builder()
 				.claims(claims)

@@ -130,4 +130,24 @@ class ClaimControllerTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("success"));
 	}
+
+	@Test
+	void testRejectClaim_InvalidState_Returns400() throws Exception {
+		when(claimService.rejectClaim(1L))
+				.thenReturn(Map.of("status", "error", "message", "Cannot reject claim with status APPROVED"));
+
+		mockMvc.perform(post("/claims/1/reject"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value("error"));
+	}
+
+	@Test
+	void testRejectClaim_NotFound_Returns404() throws Exception {
+		when(claimService.rejectClaim(99L))
+				.thenReturn(Map.of("status", "error", "message", "Claim 99 not found"));
+
+		mockMvc.perform(post("/claims/99/reject"))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.status").value("error"));
+	}
 }

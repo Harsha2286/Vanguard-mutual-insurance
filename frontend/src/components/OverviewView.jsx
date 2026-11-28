@@ -18,10 +18,12 @@ function getGreeting() {
 
 export default function OverviewView({
   session,
+  canManage,
   policies,
   claims,
   settlements,
   onNavigate,
+  onInspectClaim,
   onOpenSubmitClaim,
   onOpenNewPolicy,
 }) {
@@ -71,10 +73,12 @@ export default function OverviewView({
           </p>
         </div>
         <div className="action-cluster">
-          <button type="button" className="button button-secondary" onClick={onOpenNewPolicy}>
-            <PlusIcon />
-            <span>New policy</span>
-          </button>
+          {canManage && (
+            <button type="button" className="button button-secondary" onClick={onOpenNewPolicy}>
+              <PlusIcon />
+              <span>New policy</span>
+            </button>
+          )}
           <button type="button" className="button button-primary" onClick={onOpenSubmitClaim}>
             <PlusIcon />
             <span>Submit claim</span>
@@ -145,7 +149,7 @@ export default function OverviewView({
                 <div
                   className="table-row table-4 clickable-row"
                   key={claim.claimId}
-                  onClick={() => onNavigate('claims')}
+                  onClick={() => (onInspectClaim ? onInspectClaim(claim.claimId) : onNavigate('claims'))}
                 >
                   <strong className="id-cell">CLM-{String(claim.claimId).padStart(4, '0')}</strong>
                   <span>POL-{String(claim.policyId).padStart(4, '0')}</span>

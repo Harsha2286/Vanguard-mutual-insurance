@@ -1,7 +1,4 @@
-const DEFAULT_GATEWAY =
-  typeof window !== 'undefined' && window.location.port === '5173'
-    ? ''
-    : 'http://localhost:8080';
+const DEFAULT_GATEWAY = import.meta.env.DEV ? '' : 'http://localhost:8080';
 
 export const API_URL = import.meta.env.VITE_API_URL || DEFAULT_GATEWAY;
 export const DISPLAY_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
@@ -10,6 +7,19 @@ let onUnauthorized = null;
 
 export function setUnauthorizedHandler(handler) {
   onUnauthorized = handler;
+}
+
+export function decodeJwtPayload(token) {
+  if (!token || typeof token !== 'string') return null;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    return JSON.parse(atob(padded));
+  } catch {
+    return null;
+  }
 }
 
 export async function apiRequest(path, { method = 'GET', body, token, signal } = {}) {
@@ -30,7 +40,9 @@ export async function apiRequest(path, { method = 'GET', body, token, signal } =
     });
   } catch (networkError) {
     if (networkError.name === 'AbortError') throw networkError;
-    throw new Error('Cannot reach API Gateway (localhost:8080). Make sure the backend services are running.');
+    const err = new Error('Cannot reach API Gateway (localhost:8080). Make sure the backend services are running.');
+    err.isNetworkError = true;
+    throw err;
   }
 
   const text = await response.text();

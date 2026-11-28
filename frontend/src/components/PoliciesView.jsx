@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { policiesApi } from '../api/client';
 import { EditIcon, PlusIcon, SearchIcon, ShieldIcon, TrashIcon } from './Icons';
 import { EmptyState, formatMoney, Modal, StatusBadge } from './Shared';
@@ -8,6 +8,8 @@ const STATUS_FILTERS = ['ALL', 'ACTIVE', 'EXPIRED', 'CANCELLED'];
 export default function PoliciesView({
   policies,
   claims,
+  canManage,
+  userId,
   token,
   onRefresh,
   onNotify,
@@ -19,15 +21,41 @@ export default function PoliciesView({
   const [modalMode, setModalMode] = useState(null); // 'create' | 'edit' | null
   const [editingPolicy, setEditingPolicy] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [form, setForm] = useState({ userId: '1', coverageAmount: '25000', policyStatus: 'ACTIVE' });
+  const [form, setForm] = useState({
+    userId: String(userId || 1),
+    coverageAmount: '25000',
+    policyStatus: 'ACTIVE',
+  });
   const [busy, setBusy] = useState(false);
 
-  const isCreateOpen = modalMode === 'create' || externalModalOpen;
+  const isCreateOpen = canManage && (modalMode === 'create' || externalModalOpen);
+
+  useEffect(() => {
+    if (externalModalOpen && canManage) {
+      setForm({
+        userId: String(userId || 1),
+        coverageAmount: '25000',
+        policyStatus: 'ACTIVE',
+      });
+      setEditingPolicy(null);
+      setModalMode('create');
+    }
+  }, [externalModalOpen, canManage, userId]);
 
   const claimsPerPolicy = useMemo(() => {
     const map = {};
     for (const c of claims) {
       map[c.policyId] = (map[c.policyId] || 0) + 1;
+    }
+    return map;
+  }, [claims]);
+
+  const usedCoverageByPolicy = useMemo(() => {
+    const map = {};
+    for (const c of claims) {
+      if (c.status === 'VALIDATED' || c.status === 'APPROVED') {
+        map[c.policyId] = (map[c.policyId] || 0) + Number(c.claimAmount || 0);
+      }
     }
     return map;
   }, [claims]);
@@ -50,12 +78,14 @@ export default function PoliciesView({
   }, [policies, search, statusFilter]);
 
   function openCreate() {
-    setForm({ userId: '1', coverageAmount: '25000', policyStatus: 'ACTIVE' });
+    if (!canManage) return;
+    setForm({ userId: String(userId || 1), coverageAmount: '25000', policyStatus: 'ACTIVE' });
     setEditingPolicy(null);
     setModalMode('create');
   }
 
   function openEdit(policy) {
+    if (!canManage) return;
     setEditingPolicy(policy);
     setForm({
       userId: String(policy.userId ?? ''),
@@ -119,12 +149,18 @@ export default function PoliciesView({
         <div>
           <p className="eyebrow">POLICY PORTFOLIO</p>
           <h2>Coverage at a glance</h2>
-          <p>Issue, update, and monitor policy coverage limits across customers.</p>
+          <p>
+            {canManage
+              ? 'Issue, update, and monitor policy coverage limits across customers.'
+              : 'Review active policy coverage limits and remaining balances.'}
+          </p>
         </div>
-        <button type="button" className="button button-primary" onClick={openCreate}>
-          <PlusIcon />
-          <span>New policy</span>
-        </button>
+        {canManage && (
+          <button type="button" className="button button-primary" onClick={openCreate}>
+            <PlusIcon />
+            <span>New policy</span>
+          </button>
+        )}
       </div>
 
       <div className="controls-bar">
@@ -160,36 +196,53 @@ export default function PoliciesView({
         </div>
 
         {filtered.length > 0 ? (
-          filtered.map((policy) => (
-            <div className="table-row table-5" key={policy.policyId}>
-              <div>
-                <strong className="id-cell">POL-{String(policy.policyId).padStart(4, '0')}</strong>
-                <small className="sub-meta">{claimsPerPolicy[policy.policyId] || 0} linked claims</small>
+          filtered.map((policy) => {
+            const used = usedCoverageByPolicy[policy.policyId] || 0;
+            const remaining = Math.max(0, Number(policy.coverageAmount || 0) - used);
+            const isOwned = userId != null && Number(policy.userId) === Number(userId);
+            return (
+              <div className="table-row table-5" key={policy.policyId}>
+                <div>
+                  <strong className="id-cell">POL-{String(policy.policyId).padStart(4, '0')}</strong>
+                  <small className="sub-meta">{claimsPerPolicy[policy.policyId] || 0} linked claims</small>
+                </div>
+                <span>
+                  Customer #{policy.userId}
+                  {isOwned && <span className="you-tag">You</span>}
+                </span>
+                <div>
+                  <b>{formatMoney(policy.coverageAmount)}</b>
+                  <small className="sub-meta">Remaining {formatMoney(remaining)}</small>
+                </div>
+                <StatusBadge value={policy.policyStatus} />
+                <div className="row-actions">
+                  {canManage ? (
+                    <>
+                      <button
+                        type="button"
+                        className="small-button"
+                        onClick={() => openEdit(policy)}
+                        title="Edit policy"
+                      >
+                        <EditIcon />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="small-button reject"
+                        onClick={() => setDeleteTarget(policy)}
+                        title="Delete policy"
+                      >
+                        <TrashIcon />
+                      </button>
+                    </>
+                  ) : (
+                    <span className="muted-dash">View only</span>
+                  )}
+                </div>
               </div>
-              <span>Customer #{policy.userId}</span>
-              <b>{formatMoney(policy.coverageAmount)}</b>
-              <StatusBadge value={policy.policyStatus} />
-              <div className="row-actions">
-                <button
-                  type="button"
-                  className="small-button"
-                  onClick={() => openEdit(policy)}
-                  title="Edit policy"
-                >
-                  <EditIcon />
-                  <span>Edit</span>
-                </button>
-                <button
-                  type="button"
-                  className="small-button reject"
-                  onClick={() => setDeleteTarget(policy)}
-                  title="Delete policy"
-                >
-                  <TrashIcon />
-                </button>
-              </div>
-            </div>
-          ))
+            );
+          })
         ) : (
           <EmptyState
             icon={<ShieldIcon />}
@@ -197,10 +250,13 @@ export default function PoliciesView({
             text={
               policies.length
                 ? 'Try clearing your search or status filter.'
-                : 'Issue a new policy to start underwriting coverage.'
+                : canManage
+                  ? 'Issue a new policy to start underwriting coverage.'
+                  : 'Ask an administrator or adjuster to issue a policy.'
             }
             action={
-              !policies.length && (
+              !policies.length &&
+              canManage && (
                 <button type="button" className="button button-primary" onClick={openCreate}>
                   Create first policy
                 </button>
@@ -211,7 +267,7 @@ export default function PoliciesView({
       </section>
 
       <Modal
-        open={isCreateOpen || modalMode === 'edit'}
+        open={canManage && (isCreateOpen || modalMode === 'edit')}
         onClose={closeModal}
         title={editingPolicy ? `Edit POL-${String(editingPolicy.policyId).padStart(4, '0')}` : 'Issue new policy'}
         subtitle="Changes sync directly with Policy Service."

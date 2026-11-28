@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
@@ -13,6 +14,8 @@ import vanguard.settlement.repository.SettlementRepository;
 
 @Service
 public class SettlementService {
+
+	private static final Set<String> ALLOWED_PAYMENT_STATUSES = Set.of("PENDING", "PAID", "FAILED");
 
 	private final SettlementRepository settlementRepository;
 
@@ -28,13 +31,23 @@ public class SettlementService {
 		if (settlement.getClaimId() == null) {
 			throw new IllegalArgumentException("Claim ID is required");
 		}
+		if (settlement.getClaimId() <= 0) {
+			throw new IllegalArgumentException("Claim ID must be greater than zero");
+		}
 		if (settlement.getApprovedAmount() == null || settlement.getApprovedAmount().compareTo(BigDecimal.ZERO) <= 0) {
 			throw new IllegalArgumentException("Approved amount must be greater than zero");
+		}
+		if (settlementRepository.existsByClaimId(settlement.getClaimId())) {
+			throw new IllegalArgumentException("A settlement already exists for claim " + settlement.getClaimId());
 		}
 		if (settlement.getPaymentStatus() == null || settlement.getPaymentStatus().isBlank()) {
 			settlement.setPaymentStatus("PENDING");
 		} else {
-			settlement.setPaymentStatus(settlement.getPaymentStatus().trim().toUpperCase());
+			String normalizedStatus = settlement.getPaymentStatus().trim().toUpperCase();
+			if (!ALLOWED_PAYMENT_STATUSES.contains(normalizedStatus)) {
+				throw new IllegalArgumentException("Invalid payment status. Allowed values: PENDING, PAID, FAILED");
+			}
+			settlement.setPaymentStatus(normalizedStatus);
 		}
 		return settlementRepository.save(settlement);
 	}

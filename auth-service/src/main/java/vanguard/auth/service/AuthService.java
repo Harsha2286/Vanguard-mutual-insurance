@@ -2,6 +2,7 @@ package vanguard.auth.service;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -11,6 +12,8 @@ import vanguard.auth.repository.UserRepository;
 
 @Service
 public class AuthService {
+
+	private static final Set<String> ALLOWED_ROLES = Set.of("POLICYHOLDER", "ADJUSTER", "ADMIN");
 
 	private final UserRepository userRepository;
 	private final PasswordEncoder passwordEncoder;
@@ -30,22 +33,30 @@ public class AuthService {
 				throw new IllegalArgumentException("Username and password cannot be empty");
 			}
 
-			if (userRepository.existsByUsername(username)) {
+			String trimmedUsername = username.trim();
+			if (userRepository.existsByUsername(trimmedUsername)) {
 				throw new IllegalStateException("Username already exists");
 			}
 
 			String normalizedRole = (role != null && !role.isBlank()) ? role.trim().toUpperCase() : "POLICYHOLDER";
+			if (!ALLOWED_ROLES.contains(normalizedRole)) {
+				throw new IllegalArgumentException("Invalid role. Allowed values: POLICYHOLDER, ADJUSTER, ADMIN");
+			}
 
 			User user = new User();
-			user.setUsername(username.trim());
+			user.setUsername(trimmedUsername);
 			user.setPassword(passwordEncoder.encode(password));
 			user.setRole(normalizedRole);
-			userRepository.save(user);
+			User saved = userRepository.save(user);
+			User persisted = saved != null ? saved : user;
 
 			response.put("status", "success");
 			response.put("message", "User registered successfully");
-			response.put("username", user.getUsername());
-			response.put("role", user.getRole());
+			response.put("username", persisted.getUsername());
+			response.put("role", persisted.getRole());
+			if (persisted.getId() != null) {
+				response.put("userId", persisted.getId());
+			}
 		} catch (Exception e) {
 			response.put("status", "error");
 			response.put("message", e.getMessage());
@@ -53,7 +64,7 @@ public class AuthService {
 		return response;
 	}
 
-	/** Validates credentials and issues a JWT carrying username + role. */
+	/** Validates credentials and issues a JWT carrying username + role + userId. */
 	public Map<String, Object> login(String username, String password) {
 		Map<String, Object> response = new HashMap<>();
 		try {
@@ -66,12 +77,17 @@ public class AuthService {
 				throw new IllegalStateException("Invalid credentials");
 			}
 
-			String token = jwtService.generateToken(user.getUsername(), user.getRole());
+			String token = user.getId() != null
+					? jwtService.generateToken(user.getUsername(), user.getRole(), user.getId())
+					: jwtService.generateToken(user.getUsername(), user.getRole());
 
 			response.put("status", "success");
 			response.put("token", token);
 			response.put("role", user.getRole());
 			response.put("username", user.getUsername());
+			if (user.getId() != null) {
+				response.put("userId", user.getId());
+			}
 		} catch (Exception e) {
 			response.put("status", "error");
 			response.put("message", e.getMessage());

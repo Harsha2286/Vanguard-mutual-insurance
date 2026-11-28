@@ -35,12 +35,13 @@ export default function AuthView({ onAuthenticated }) {
     setBusy(true);
     try {
       if (mode === 'register') {
-        await authApi.register({
+        const created = await authApi.register({
           username: form.username.trim(),
           password: form.password,
           role: form.role,
         });
-        setMessage(`Account "${form.username.trim()}" created as ${form.role}. Sign in below.`);
+        const idNote = created?.userId ? ` (ID #${created.userId})` : '';
+        setMessage(`Account "${form.username.trim()}"${idNote} created as ${form.role}. Sign in below.`);
         setMode('login');
       } else {
         const result = await authApi.login({
@@ -51,6 +52,7 @@ export default function AuthView({ onAuthenticated }) {
           token: result.token,
           role: result.role,
           username: result.username || form.username.trim(),
+          userId: result.userId ?? null,
         });
       }
     } catch (err) {

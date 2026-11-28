@@ -77,7 +77,11 @@ public class ClaimController {
 	public ResponseEntity<?> rejectClaim(@PathVariable Long id) {
 		Map<String, Object> result = claimService.rejectClaim(id);
 		if ("error".equals(result.get("status"))) {
-			return ResponseEntity.status(HttpStatus.NOT_FOUND).body(result);
+			String message = String.valueOf(result.get("message"));
+			if (message.contains("not found")) {
+				return ResponseEntity.status(HttpStatus.NOT_FOUND).body(result);
+			}
+			return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(result);
 		}
 		return ResponseEntity.ok(result);
 	}

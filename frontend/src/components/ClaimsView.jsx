@@ -1,33 +1,73 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { claimsApi } from '../api/client';
 import { AlertIcon, CheckIcon, ClaimIcon, EyeIcon, PlusIcon, SearchIcon } from './Icons';
 import { EmptyState, formatMoney, Modal, StatusBadge } from './Shared';
 
 const CLAIM_FILTERS = ['ALL', 'VALIDATED', 'APPROVED', 'REJECTED', 'SUBMITTED'];
 
+function pickDefaultPolicyId(policies, userId) {
+  if (!policies || policies.length === 0) return '1';
+  if (userId != null) {
+    const ownedActive = policies.find(
+      (p) => p.policyStatus === 'ACTIVE' && Number(p.userId) === Number(userId)
+    );
+    if (ownedActive) return String(ownedActive.policyId);
+  }
+  const active = policies.find((p) => p.policyStatus === 'ACTIVE');
+  if (active) return String(active.policyId);
+  return String(policies[0].policyId);
+}
+
 export default function ClaimsView({
   claims,
   policies,
   settlements,
   canManage,
+  userId,
   token,
   onRefresh,
   onNotify,
   externalSubmitOpen,
   onCloseExternalSubmit,
+  initialInspectClaimId,
+  onClearInitialInspect,
 }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [submitOpen, setSubmitOpen] = useState(false);
-  const [inspectClaim, setInspectClaim] = useState(null);
+  const [inspectClaimId, setInspectClaimId] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
-  const [claimForm, setClaimForm] = useState({
-    policyId: policies[0]?.policyId ? String(policies[0].policyId) : '1',
+  const [claimForm, setClaimForm] = useState(() => ({
+    policyId: pickDefaultPolicyId(policies, userId),
     claimAmount: '5000',
-  });
+  }));
 
   const isSubmitVisible = submitOpen || externalSubmitOpen;
+
+  useEffect(() => {
+    if (initialInspectClaimId != null) {
+      setInspectClaimId(initialInspectClaimId);
+      if (onClearInitialInspect) onClearInitialInspect();
+    }
+  }, [initialInspectClaimId, onClearInitialInspect]);
+
+  useEffect(() => {
+    if (externalSubmitOpen) {
+      setClaimForm({
+        policyId: pickDefaultPolicyId(policies, userId),
+        claimAmount: '5000',
+      });
+    }
+  }, [externalSubmitOpen, policies, userId]);
+
+  useEffect(() => {
+    if (!isSubmitVisible || policies.length === 0) return;
+    const exists = policies.some((p) => String(p.policyId) === String(claimForm.policyId));
+    if (!exists) {
+      setClaimForm((prev) => ({ ...prev, policyId: pickDefaultPolicyId(policies, userId) }));
+    }
+  }, [isSubmitVisible, policies, claimForm.policyId, userId]);
 
   const policyMap = useMemo(() => {
     const map = {};
@@ -35,36 +75,73 @@ export default function ClaimsView({
     return map;
   }, [policies]);
 
+  const usedCoverageByPolicy = useMemo(() => {
+    const map = {};
+    for (const c of claims) {
+      if (c.status === 'VALIDATED' || c.status === 'APPROVED') {
+        map[c.policyId] = (map[c.policyId] || 0) + Number(c.claimAmount || 0);
+      }
+    }
+    return map;
+  }, [claims]);
+
   const settlementByClaim = useMemo(() => {
     const map = {};
     for (const s of settlements) map[s.claimId] = s;
     return map;
   }, [settlements]);
 
+  const inspectClaim = useMemo(
+    () => (inspectClaimId != null ? claims.find((c) => c.claimId === inspectClaimId) || null : null),
+    [claims, inspectClaimId]
+  );
+
+  const sortedPolicies = useMemo(() => {
+    return policies.slice().sort((a, b) => {
+      const aOwned = userId != null && Number(a.userId) === Number(userId) ? 0 : 1;
+      const bOwned = userId != null && Number(b.userId) === Number(userId) ? 0 : 1;
+      if (aOwned !== bOwned) return aOwned - bOwned;
+      const aActive = a.policyStatus === 'ACTIVE' ? 0 : 1;
+      const bActive = b.policyStatus === 'ACTIVE' ? 0 : 1;
+      if (aActive !== bActive) return aActive - bActive;
+      return (b.policyId || 0) - (a.policyId || 0);
+    });
+  }, [policies, userId]);
+
   const selectedPolicy = policyMap[Number(claimForm.policyId)];
   const claimAmtNum = Number(claimForm.claimAmount || 0);
   const coveragePreview = useMemo(() => {
     if (!selectedPolicy) return null;
+    const totalCoverage = Number(selectedPolicy.coverageAmount || 0);
+    const usedCoverage = usedCoverageByPolicy[selectedPolicy.policyId] || 0;
+    const remainingCoverage = Math.max(0, totalCoverage - usedCoverage);
+
     if (selectedPolicy.policyStatus !== 'ACTIVE') {
       return {
         ok: false,
         text: `Policy is ${selectedPolicy.policyStatus}. Claim Service will mark this REJECTED.`,
       };
     }
-    if (claimAmtNum > Number(selectedPolicy.coverageAmount)) {
+    if (claimAmtNum > remainingCoverage) {
       return {
         ok: false,
-        text: `Exceeds coverage limit of ${formatMoney(selectedPolicy.coverageAmount)}. Claim Service will mark this REJECTED.`,
+        text:
+          usedCoverage > 0
+            ? `Exceeds remaining coverage of ${formatMoney(remainingCoverage)} (${formatMoney(usedCoverage)} already used of ${formatMoney(totalCoverage)}). Claim Service will mark this REJECTED.`
+            : `Exceeds coverage limit of ${formatMoney(totalCoverage)}. Claim Service will mark this REJECTED.`,
       };
     }
     if (claimAmtNum > 0) {
       return {
         ok: true,
-        text: `Within ${formatMoney(selectedPolicy.coverageAmount)} ACTIVE coverage. Will auto-validate to VALIDATED.`,
+        text:
+          usedCoverage > 0
+            ? `Within ${formatMoney(remainingCoverage)} remaining ACTIVE coverage (${formatMoney(totalCoverage)} total). Will auto-validate to VALIDATED.`
+            : `Within ${formatMoney(totalCoverage)} ACTIVE coverage. Will auto-validate to VALIDATED.`,
       };
     }
     return null;
-  }, [selectedPolicy, claimAmtNum]);
+  }, [selectedPolicy, claimAmtNum, usedCoverageByPolicy]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -87,11 +164,7 @@ export default function ClaimsView({
 
   function openSubmit() {
     setClaimForm({
-      policyId: policies.find((p) => p.policyStatus === 'ACTIVE')?.policyId
-        ? String(policies.find((p) => p.policyStatus === 'ACTIVE').policyId)
-        : policies[0]?.policyId
-          ? String(policies[0].policyId)
-          : '1',
+      policyId: pickDefaultPolicyId(policies, userId),
       claimAmount: '5000',
     });
     setSubmitOpen(true);
@@ -235,7 +308,7 @@ export default function ClaimsView({
                   <button
                     type="button"
                     className="small-button"
-                    onClick={() => setInspectClaim(claim)}
+                    onClick={() => setInspectClaimId(claim.claimId)}
                     title="Inspect claim details"
                   >
                     <EyeIcon />
@@ -291,19 +364,24 @@ export default function ClaimsView({
         subtitle="Claim Service will automatically verify coverage with Policy Service."
       >
         <form onSubmit={handleSubmitClaim} className="stack-form">
-          {policies.length > 0 ? (
+          {sortedPolicies.length > 0 ? (
             <label className="field">
               <span>Select Policy</span>
               <select
                 value={claimForm.policyId}
                 onChange={(e) => setClaimForm({ ...claimForm, policyId: e.target.value })}
               >
-                {policies.map((p) => (
-                  <option key={p.policyId} value={p.policyId}>
-                    POL-{String(p.policyId).padStart(4, '0')} — Customer #{p.userId} (
-                    {formatMoney(p.coverageAmount)} · {p.policyStatus})
-                  </option>
-                ))}
+                {sortedPolicies.map((p) => {
+                  const used = usedCoverageByPolicy[p.policyId] || 0;
+                  const rem = Math.max(0, Number(p.coverageAmount || 0) - used);
+                  const yours = userId != null && Number(p.userId) === Number(userId) ? ' · Yours' : '';
+                  return (
+                    <option key={p.policyId} value={p.policyId}>
+                      POL-{String(p.policyId).padStart(4, '0')} — Customer #{p.userId}
+                      {yours} ({formatMoney(rem)} left of {formatMoney(p.coverageAmount)} · {p.policyStatus})
+                    </option>
+                  );
+                })}
               </select>
             </label>
           ) : (
@@ -352,45 +430,69 @@ export default function ClaimsView({
 
       <Modal
         open={Boolean(inspectClaim)}
-        onClose={() => setInspectClaim(null)}
+        onClose={() => setInspectClaimId(null)}
         title={inspectClaim ? `Claim CLM-${String(inspectClaim.claimId).padStart(4, '0')}` : ''}
         subtitle="Cross-service claim audit details"
       >
         {inspectClaim && (
-          <div className="detail-grid">
-            <div className="detail-item">
-              <span>Status</span>
-              <StatusBadge value={inspectClaim.status} />
-            </div>
-            <div className="detail-item">
-              <span>Claim Amount</span>
-              <strong>{formatMoney(inspectClaim.claimAmount)}</strong>
-            </div>
-            <div className="detail-item">
-              <span>Policy Reference</span>
-              <strong>POL-{String(inspectClaim.policyId).padStart(4, '0')}</strong>
-            </div>
-            <div className="detail-item">
-              <span>Policy Coverage</span>
-              <strong>
-                {policyMap[inspectClaim.policyId]
-                  ? `${formatMoney(policyMap[inspectClaim.policyId].coverageAmount)} (${policyMap[inspectClaim.policyId].policyStatus})`
-                  : 'Not loaded'}
-              </strong>
-            </div>
-            {settlementByClaim[inspectClaim.claimId] && (
-              <div className="detail-item detail-span">
-                <span>Linked Settlement</span>
-                <div className="inline-detail">
-                  <strong>
-                    SET-{String(settlementByClaim[inspectClaim.claimId].settlementId).padStart(4, '0')}
-                  </strong>
-                  <span>{formatMoney(settlementByClaim[inspectClaim.claimId].approvedAmount)}</span>
-                  <StatusBadge value={settlementByClaim[inspectClaim.claimId].paymentStatus} />
+          <>
+            <div className="detail-grid">
+              <div className="detail-item">
+                <span>Status</span>
+                <StatusBadge value={inspectClaim.status} />
+              </div>
+              <div className="detail-item">
+                <span>Claim Amount</span>
+                <strong>{formatMoney(inspectClaim.claimAmount)}</strong>
+              </div>
+              <div className="detail-item">
+                <span>Policy Reference</span>
+                <strong>POL-{String(inspectClaim.policyId).padStart(4, '0')}</strong>
+              </div>
+              <div className="detail-item">
+                <span>Policy Coverage</span>
+                <strong>
+                  {policyMap[inspectClaim.policyId]
+                    ? `${formatMoney(policyMap[inspectClaim.policyId].coverageAmount)} (${policyMap[inspectClaim.policyId].policyStatus})`
+                    : 'Not loaded'}
+                </strong>
+              </div>
+              {settlementByClaim[inspectClaim.claimId] && (
+                <div className="detail-item detail-span">
+                  <span>Linked Settlement</span>
+                  <div className="inline-detail">
+                    <strong>
+                      SET-{String(settlementByClaim[inspectClaim.claimId].settlementId).padStart(4, '0')}
+                    </strong>
+                    <span>{formatMoney(settlementByClaim[inspectClaim.claimId].approvedAmount)}</span>
+                    <StatusBadge value={settlementByClaim[inspectClaim.claimId].paymentStatus} />
+                  </div>
                 </div>
+              )}
+            </div>
+            {canManage && !['APPROVED', 'REJECTED'].includes(inspectClaim.status) && (
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="button button-danger"
+                  disabled={busyId === inspectClaim.claimId}
+                  onClick={() => handleReject(inspectClaim.claimId)}
+                >
+                  Reject claim
+                </button>
+                {inspectClaim.status === 'VALIDATED' && (
+                  <button
+                    type="button"
+                    className="button button-primary"
+                    disabled={busyId === inspectClaim.claimId}
+                    onClick={() => handleApprove(inspectClaim.claimId)}
+                  >
+                    {busyId === inspectClaim.claimId ? 'Working…' : 'Approve & create settlement'}
+                  </button>
+                )}
               </div>
             )}
-          </div>
+          </>
         )}
       </Modal>
     </div>

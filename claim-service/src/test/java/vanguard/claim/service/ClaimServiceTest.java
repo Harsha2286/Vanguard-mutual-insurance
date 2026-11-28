@@ -217,4 +217,65 @@ class ClaimServiceTest {
 		assertTrue(claimService.getClaimById(1L).isPresent());
 		assertTrue(claimService.getClaimById(2L).isEmpty());
 	}
+
+	@Test
+	void testSubmitClaim_Rejected_ExceedsRemainingCumulativeCoverage() {
+		Claim existingApproved = new Claim();
+		existingApproved.setClaimId(1L);
+		existingApproved.setPolicyId(1L);
+		existingApproved.setClaimAmount(new BigDecimal("7000.00"));
+		existingApproved.setStatus("APPROVED");
+
+		Claim secondClaim = new Claim();
+		secondClaim.setPolicyId(1L);
+		secondClaim.setClaimAmount(new BigDecimal("4000.00"));
+
+		when(policyClient.getPolicy(eq(1L), any())).thenReturn(Map.of(
+				"policyId", 1L,
+				"policyStatus", "ACTIVE",
+				"coverageAmount", "10000.00"
+		));
+		when(claimRepository.findByPolicyId(1L)).thenReturn(List.of(existingApproved));
+		when(claimRepository.save(any(Claim.class))).thenAnswer(inv -> inv.getArgument(0));
+
+		Map<String, Object> result = claimService.submitClaim(secondClaim, "Bearer tok");
+		assertEquals("error", result.get("status"));
+		assertEquals("REJECTED", secondClaim.getStatus());
+		assertTrue(result.get("message").toString().contains("exceeds coverage limit"));
+	}
+
+	@Test
+	void testApproveClaim_PolicyNoLongerActive_Fails() {
+		Claim claim = new Claim();
+		claim.setClaimId(1L);
+		claim.setPolicyId(5L);
+		claim.setStatus("VALIDATED");
+		claim.setClaimAmount(new BigDecimal("2000.00"));
+
+		when(claimRepository.findById(1L)).thenReturn(Optional.of(claim));
+		when(policyClient.getPolicy(eq(5L), any())).thenReturn(Map.of(
+				"policyId", 5L,
+				"policyStatus", "CANCELLED",
+				"coverageAmount", "10000.00"
+		));
+
+		Map<String, Object> result = claimService.approveClaim(1L, "Bearer tok");
+		assertEquals("error", result.get("status"));
+		assertTrue(result.get("message").toString().contains("no longer ACTIVE"));
+		assertEquals("VALIDATED", claim.getStatus());
+	}
+
+	@Test
+	void testRejectClaim_AlreadyApproved_ReturnsError() {
+		Claim claim = new Claim();
+		claim.setClaimId(1L);
+		claim.setStatus("APPROVED");
+
+		when(claimRepository.findById(1L)).thenReturn(Optional.of(claim));
+
+		Map<String, Object> result = claimService.rejectClaim(1L);
+		assertEquals("error", result.get("status"));
+		assertTrue(result.get("message").toString().contains("Cannot reject claim"));
+		assertEquals("APPROVED", claim.getStatus());
+	}
 }

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { settlementsApi } from '../api/client';
-import { CheckIcon, PlusIcon, SearchIcon, SettlementIcon } from './Icons';
+import { AlertIcon, CheckIcon, PlusIcon, SearchIcon, SettlementIcon } from './Icons';
 import { EmptyState, formatMoney, Modal, StatusBadge } from './Shared';
 
 const SETTLEMENT_FILTERS = ['ALL', 'PENDING', 'PAID', 'FAILED'];
@@ -17,8 +17,28 @@ export default function SettlementsView({
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [busyId, setBusyId] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [useCustomClaimId, setUseCustomClaimId] = useState(false);
   const [form, setForm] = useState({ claimId: '', approvedAmount: '', paymentStatus: 'PENDING' });
   const [submitting, setSubmitting] = useState(false);
+
+  const settledClaimIds = useMemo(
+    () => new Set(settlements.map((s) => Number(s.claimId))),
+    [settlements]
+  );
+
+  const eligibleClaims = useMemo(() => {
+    const statusOrder = { APPROVED: 0, VALIDATED: 1, SUBMITTED: 2 };
+    return claims
+      .filter((c) => c.status !== 'REJECTED' && !settledClaimIds.has(Number(c.claimId)))
+      .slice()
+      .sort((a, b) => {
+        const rankDiff = (statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9);
+        if (rankDiff !== 0) return rankDiff;
+        return (b.claimId || 0) - (a.claimId || 0);
+      });
+  }, [claims, settledClaimIds]);
+
+  const claimAlreadySettled = form.claimId !== '' && settledClaimIds.has(Number(form.claimId));
 
   const summary = useMemo(() => {
     const paid = settlements.filter((s) => s.paymentStatus === 'PAID');
@@ -98,9 +118,11 @@ export default function SettlementsView({
             type="button"
             className="button button-secondary"
             onClick={() => {
+              const firstEligible = eligibleClaims[0];
+              setUseCustomClaimId(!firstEligible);
               setForm({
-                claimId: claims[0]?.claimId ? String(claims[0].claimId) : '1',
-                approvedAmount: claims[0]?.claimAmount ? String(claims[0].claimAmount) : '5000',
+                claimId: firstEligible ? String(firstEligible.claimId) : '',
+                approvedAmount: firstEligible ? String(firstEligible.claimAmount) : '5000',
                 paymentStatus: 'PENDING',
               });
               setCreateOpen(true);
@@ -210,16 +232,58 @@ export default function SettlementsView({
         subtitle="Normally created automatically when an adjuster approves a claim."
       >
         <form onSubmit={handleCreate} className="stack-form">
-          <label className="field">
-            <span>Claim ID</span>
-            <input
-              required
-              type="number"
-              min="1"
-              value={form.claimId}
-              onChange={(e) => setForm({ ...form, claimId: e.target.value })}
-            />
-          </label>
+          {eligibleClaims.length > 0 && !useCustomClaimId ? (
+            <label className="field">
+              <span>Select Unsettled Claim</span>
+              <select
+                value={form.claimId}
+                onChange={(e) => {
+                  const chosen = eligibleClaims.find((c) => String(c.claimId) === e.target.value);
+                  setForm({
+                    ...form,
+                    claimId: e.target.value,
+                    approvedAmount: chosen ? String(chosen.claimAmount) : form.approvedAmount,
+                  });
+                }}
+              >
+                {eligibleClaims.map((c) => (
+                  <option key={c.claimId} value={c.claimId}>
+                    CLM-{String(c.claimId).padStart(4, '0')} — {formatMoney(c.claimAmount)} ({c.status})
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <label className="field">
+              <span>Claim ID</span>
+              <input
+                required
+                type="number"
+                min="1"
+                value={form.claimId}
+                onChange={(e) => setForm({ ...form, claimId: e.target.value })}
+                placeholder="e.g. 1"
+              />
+            </label>
+          )}
+          {eligibleClaims.length > 0 && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => setUseCustomClaimId((prev) => !prev)}
+            >
+              {useCustomClaimId ? 'Pick from unsettled claims' : 'Enter a custom Claim ID instead'}
+            </button>
+          )}
+          {claimAlreadySettled && (
+            <div className="preview-banner preview-warn">
+              <AlertIcon />
+              <span>
+                Claim CLM-{String(form.claimId).padStart(4, '0')} already has a settlement. Duplicate
+                settlements will be rejected by Settlement Service.
+              </span>
+            </div>
+          )}
           <label className="field">
             <span>Approved Amount (USD)</span>
             <input
@@ -249,7 +313,11 @@ export default function SettlementsView({
             >
               Cancel
             </button>
-            <button type="submit" className="button button-primary" disabled={submitting}>
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={submitting || claimAlreadySettled}
+            >
               {submitting ? 'Creating…' : 'Create settlement'}
             </button>
           </div>

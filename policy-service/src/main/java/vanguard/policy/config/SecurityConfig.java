@@ -40,16 +40,16 @@ public class SecurityConfig {
 					.authenticated()
 
 					.requestMatchers(HttpMethod.POST, "/policies/**")
-					.hasAnyRole("ADMIN", "ADJUSTER", "POLICYHOLDER")
+					.hasAnyRole("ADMIN", "ADJUSTER")
 
 					.requestMatchers(HttpMethod.PUT, "/policies/**")
-					.hasAnyRole("ADMIN", "ADJUSTER", "POLICYHOLDER")
+					.hasAnyRole("ADMIN", "ADJUSTER")
 
 					.requestMatchers(HttpMethod.PATCH, "/policies/**")
-					.hasAnyRole("ADMIN", "ADJUSTER", "POLICYHOLDER")
+					.hasAnyRole("ADMIN", "ADJUSTER")
 
 					.requestMatchers(HttpMethod.DELETE, "/policies/**")
-					.hasAnyRole("ADMIN", "ADJUSTER", "POLICYHOLDER")
+					.hasAnyRole("ADMIN", "ADJUSTER")
 
 					.anyRequest().authenticated()
 			).oauth2ResourceServer(oauth -> oauth

@@ -54,4 +54,13 @@ class JwtServiceTest {
 
 		assertThrows(ExpiredJwtException.class, () -> jwtService.validateToken(token));
 	}
+
+	@Test
+	void testGenerateAndValidateToken_WithUserId() {
+		String token = jwtService.generateToken("holder1", "POLICYHOLDER", 7L);
+		Claims claims = jwtService.validateToken(token);
+		assertEquals("holder1", claims.get("username"));
+		assertEquals("POLICYHOLDER", claims.get("role"));
+		assertEquals(7, ((Number) claims.get("userId")).intValue());
+	}
 }

@@ -3,6 +3,7 @@ package vanguard.policy.service;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
@@ -11,6 +12,8 @@ import vanguard.policy.repository.PolicyRepository;
 
 @Service
 public class PolicyService {
+
+	private static final Set<String> ALLOWED_STATUSES = Set.of("ACTIVE", "EXPIRED", "CANCELLED");
 
 	private final PolicyRepository policyRepository;
 
@@ -25,13 +28,20 @@ public class PolicyService {
 		if (policy.getUserId() == null) {
 			throw new IllegalArgumentException("User ID is required");
 		}
+		if (policy.getUserId() <= 0) {
+			throw new IllegalArgumentException("User ID must be greater than zero");
+		}
 		if (policy.getCoverageAmount() == null || policy.getCoverageAmount().compareTo(BigDecimal.ZERO) <= 0) {
 			throw new IllegalArgumentException("Coverage amount must be greater than zero");
 		}
 		if (policy.getPolicyStatus() == null || policy.getPolicyStatus().isBlank()) {
 			policy.setPolicyStatus("ACTIVE");
 		} else {
-			policy.setPolicyStatus(policy.getPolicyStatus().trim().toUpperCase());
+			String normalizedStatus = policy.getPolicyStatus().trim().toUpperCase();
+			if (!ALLOWED_STATUSES.contains(normalizedStatus)) {
+				throw new IllegalArgumentException("Invalid policy status. Allowed values: ACTIVE, EXPIRED, CANCELLED");
+			}
+			policy.setPolicyStatus(normalizedStatus);
 		}
 		return policyRepository.save(policy);
 	}
@@ -47,6 +57,9 @@ public class PolicyService {
 	public Optional<Policy> updatePolicy(Long id, Policy updated) {
 		return policyRepository.findById(id).map(existing -> {
 			if (updated.getUserId() != null) {
+				if (updated.getUserId() <= 0) {
+					throw new IllegalArgumentException("User ID must be greater than zero");
+				}
 				existing.setUserId(updated.getUserId());
 			}
 			if (updated.getCoverageAmount() != null) {
@@ -56,7 +69,11 @@ public class PolicyService {
 				existing.setCoverageAmount(updated.getCoverageAmount());
 			}
 			if (updated.getPolicyStatus() != null && !updated.getPolicyStatus().isBlank()) {
-				existing.setPolicyStatus(updated.getPolicyStatus().trim().toUpperCase());
+				String normalizedStatus = updated.getPolicyStatus().trim().toUpperCase();
+				if (!ALLOWED_STATUSES.contains(normalizedStatus)) {
+					throw new IllegalArgumentException("Invalid policy status. Allowed values: ACTIVE, EXPIRED, CANCELLED");
+				}
+				existing.setPolicyStatus(normalizedStatus);
 			}
 			return policyRepository.save(existing);
 		});

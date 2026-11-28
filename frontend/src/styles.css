@@ -1322,6 +1322,41 @@ nav {
   margin: 2px 0 0;
 }
 
+.service-health-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.health-chip {
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+}
+
+.chip-up {
+  background: var(--mint);
+  color: var(--green-dark);
+}
+
+.chip-down {
+  background: var(--red-bg);
+  color: var(--red);
+}
+
+.you-tag {
+  background: var(--mint);
+  border-radius: 999px;
+  color: var(--green-dark);
+  font-size: 10px;
+  font-weight: 700;
+  margin-left: 6px;
+  padding: 2px 7px;
+  text-transform: uppercase;
+}
+
 .json-box {
   background: #10201b;
   border-radius: var(--radius-sm);

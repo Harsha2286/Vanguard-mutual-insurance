@@ -56,7 +56,10 @@ public class ClaimService {
 		String policyStatus = String.valueOf(policy.get("policyStatus"));
 		BigDecimal coverageAmount = new BigDecimal(String.valueOf(policy.get("coverageAmount")));
 
-		boolean withinCoverage = claim.getClaimAmount().compareTo(coverageAmount) <= 0;
+		BigDecimal usedCoverage = calculateUsedCoverage(claim.getPolicyId(), claim.getClaimId());
+		BigDecimal remainingCoverage = coverageAmount.subtract(usedCoverage).max(BigDecimal.ZERO);
+
+		boolean withinCoverage = claim.getClaimAmount().compareTo(remainingCoverage) <= 0;
 		boolean policyActive = "ACTIVE".equalsIgnoreCase(policyStatus);
 
 		if (policyActive && withinCoverage) {
@@ -66,9 +69,36 @@ public class ClaimService {
 		} else {
 			claim.setStatus("REJECTED");
 			claimRepository.save(claim);
-			String reason = !policyActive ? "Policy is not ACTIVE (status: " + policyStatus + ")" : "Claim amount exceeds coverage limit";
+			String reason;
+			if (!policyActive) {
+				reason = "Policy is not ACTIVE (status: " + policyStatus + ")";
+			} else if (usedCoverage.compareTo(BigDecimal.ZERO) > 0) {
+				reason = "Claim amount exceeds coverage limit (remaining coverage: " + remainingCoverage + " of " + coverageAmount + ")";
+			} else {
+				reason = "Claim amount exceeds coverage limit";
+			}
 			return response(claim, "error", reason);
 		}
+	}
+
+	private BigDecimal calculateUsedCoverage(Long policyId, Long excludeClaimId) {
+		List<Claim> existingClaims = claimRepository.findByPolicyId(policyId);
+		if (existingClaims == null || existingClaims.isEmpty()) {
+			return BigDecimal.ZERO;
+		}
+		BigDecimal total = BigDecimal.ZERO;
+		for (Claim existing : existingClaims) {
+			if (existing == null || existing.getClaimAmount() == null) {
+				continue;
+			}
+			if (excludeClaimId != null && excludeClaimId.equals(existing.getClaimId())) {
+				continue;
+			}
+			if ("VALIDATED".equalsIgnoreCase(existing.getStatus()) || "APPROVED".equalsIgnoreCase(existing.getStatus())) {
+				total = total.add(existing.getClaimAmount());
+			}
+		}
+		return total;
 	}
 
 	public List<Claim> getAllClaims() {
@@ -92,6 +122,22 @@ public class ClaimService {
 		Claim claim = claimOpt.get();
 		if (!"VALIDATED".equals(claim.getStatus())) {
 			return response(claim, "error", "Only VALIDATED claims can be approved (current status: " + claim.getStatus() + ")");
+		}
+
+		if (claim.getPolicyId() != null) {
+			Map<String, Object> policy = policyClient.getPolicy(claim.getPolicyId(), bearerToken);
+			if (policy != null && !policy.isEmpty()) {
+				if ("error".equals(policy.get("status"))) {
+					String errMsg = policy.containsKey("message")
+							? String.valueOf(policy.get("message"))
+							: "Policy not found or unreachable";
+					return response(claim, "error", "Policy verification failed before approval: " + errMsg);
+				}
+				Object statusObj = policy.get("policyStatus");
+				if (statusObj != null && !"ACTIVE".equalsIgnoreCase(String.valueOf(statusObj))) {
+					return response(claim, "error", "Cannot approve claim: Policy is no longer ACTIVE (status: " + statusObj + ")");
+				}
+			}
 		}
 
 		Map<String, Object> settlement = settlementClient.createSettlement(claim.getClaimId(), claim.getClaimAmount(), bearerToken);
@@ -119,6 +165,9 @@ public class ClaimService {
 			return notFound(id);
 		}
 		Claim claim = claimOpt.get();
+		if ("APPROVED".equalsIgnoreCase(claim.getStatus()) || "REJECTED".equalsIgnoreCase(claim.getStatus())) {
+			return response(claim, "error", "Cannot reject claim with status " + claim.getStatus());
+		}
 		claim.setStatus("REJECTED");
 		claimRepository.save(claim);
 		return response(claim, "success", "Claim rejected");

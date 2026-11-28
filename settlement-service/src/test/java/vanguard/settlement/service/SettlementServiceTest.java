@@ -148,4 +148,27 @@ class SettlementServiceTest {
 		assertEquals("error", result.get("status"));
 		assertTrue(result.get("message").toString().contains("not found"));
 	}
+
+	@Test
+	void testCreateSettlement_DuplicateClaimId_Throws() {
+		Settlement s = new Settlement();
+		s.setClaimId(1L);
+		s.setApprovedAmount(new BigDecimal("2500.00"));
+
+		when(settlementRepository.existsByClaimId(1L)).thenReturn(true);
+
+		assertThrows(IllegalArgumentException.class, () -> settlementService.createSettlement(s));
+	}
+
+	@Test
+	void testCreateSettlement_InvalidPaymentStatus_Throws() {
+		Settlement s = new Settlement();
+		s.setClaimId(3L);
+		s.setApprovedAmount(new BigDecimal("2500.00"));
+		s.setPaymentStatus("UNKNOWN");
+
+		when(settlementRepository.existsByClaimId(3L)).thenReturn(false);
+
+		assertThrows(IllegalArgumentException.class, () -> settlementService.createSettlement(s));
+	}
 }

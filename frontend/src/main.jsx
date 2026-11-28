@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   claimsApi,
+  decodeJwtPayload,
   DISPLAY_API_URL,
   gatewayApi,
   policiesApi,
@@ -73,13 +74,24 @@ function Console({ session, onLogout }) {
   const [settlements, setSettlements] = useState([]);
   const [gatewayStats, setGatewayStats] = useState(null);
   const [gatewayOnline, setGatewayOnline] = useState(true);
+  const [serviceHealth, setServiceHealth] = useState({
+    policies: true,
+    claims: true,
+    settlements: true,
+  });
   const [statsModalOpen, setStatsModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
   const [quickNewPolicy, setQuickNewPolicy] = useState(false);
   const [quickSubmitClaim, setQuickSubmitClaim] = useState(false);
+  const [inspectClaimId, setInspectClaimId] = useState(null);
 
   const canManage = session.role === 'ADMIN' || session.role === 'ADJUSTER';
+  const userId = useMemo(() => {
+    if (session.userId != null) return session.userId;
+    const payload = decodeJwtPayload(session.token);
+    return payload?.userId ?? null;
+  }, [session.userId, session.token]);
 
   const notify = useCallback((message, type = 'info') => {
     setToast({ id: Date.now(), message, type });
@@ -94,20 +106,54 @@ function Console({ session, onLogout }) {
   const refreshAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [policyData, claimData, settlementData, lbStats] = await Promise.all([
+      const [policyRes, claimRes, settlementRes, statsRes] = await Promise.allSettled([
         policiesApi.list(session.token),
         claimsApi.list(session.token),
         settlementsApi.list(session.token),
-        gatewayApi.stats().catch(() => null),
+        gatewayApi.stats(),
       ]);
-      setPolicies(Array.isArray(policyData) ? policyData : []);
-      setClaims(Array.isArray(claimData) ? claimData : []);
-      setSettlements(Array.isArray(settlementData) ? settlementData : []);
-      setGatewayStats(lbStats);
-      setGatewayOnline(true);
-    } catch (err) {
-      setGatewayOnline(false);
-      notify(err.message, 'error');
+
+      const nextHealth = {
+        policies: policyRes.status === 'fulfilled',
+        claims: claimRes.status === 'fulfilled',
+        settlements: settlementRes.status === 'fulfilled',
+      };
+      setServiceHealth(nextHealth);
+
+      if (policyRes.status === 'fulfilled') {
+        setPolicies(Array.isArray(policyRes.value) ? policyRes.value : []);
+      }
+      if (claimRes.status === 'fulfilled') {
+        setClaims(Array.isArray(claimRes.value) ? claimRes.value : []);
+      }
+      if (settlementRes.status === 'fulfilled') {
+        setSettlements(Array.isArray(settlementRes.value) ? settlementRes.value : []);
+      }
+      if (statsRes.status === 'fulfilled') {
+        setGatewayStats(statsRes.value);
+      }
+
+      const allResults = [policyRes, claimRes, settlementRes, statsRes];
+      const anyFulfilled = allResults.some((r) => r.status === 'fulfilled');
+      const allNetworkFailed = allResults.every(
+        (r) => r.status === 'rejected' && r.reason?.isNetworkError
+      );
+
+      setGatewayOnline(anyFulfilled || !allNetworkFailed);
+
+      const failedServices = [];
+      if (policyRes.status === 'rejected') failedServices.push('Policy Service');
+      if (claimRes.status === 'rejected') failedServices.push('Claim Service');
+      if (settlementRes.status === 'rejected') failedServices.push('Settlement Service');
+
+      if (allNetworkFailed) {
+        notify('Cannot reach API Gateway (localhost:8080). Make sure the backend services are running.', 'error');
+      } else if (failedServices.length > 0) {
+        const firstReason = [policyRes, claimRes, settlementRes].find((r) => r.status === 'rejected')?.reason;
+        if (firstReason?.status !== 401) {
+          notify(`Could not load data from: ${failedServices.join(', ')}`, 'error');
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -116,6 +162,17 @@ function Console({ session, onLogout }) {
   useEffect(() => {
     refreshAll();
   }, [refreshAll]);
+
+  const openStatsModal = useCallback(async () => {
+    setStatsModalOpen(true);
+    try {
+      const latest = await gatewayApi.stats();
+      setGatewayStats(latest);
+      setGatewayOnline(true);
+    } catch {
+      // Keep last known stats
+    }
+  }, []);
 
   const currentNav = NAV_ITEMS.find((item) => item.key === section) || NAV_ITEMS[0];
 
@@ -158,7 +215,7 @@ function Console({ session, onLogout }) {
           <button
             type="button"
             className="service-state"
-            onClick={() => setStatsModalOpen(true)}
+            onClick={openStatsModal}
             title="View API Gateway & Load Balancer stats"
           >
             <div className="service-state-row">
@@ -200,7 +257,10 @@ function Console({ session, onLogout }) {
               <div className="avatar">{session.username?.[0]?.toUpperCase() || 'U'}</div>
               <div>
                 <strong>{session.username}</strong>
-                <small>{session.role}</small>
+                <small>
+                  {session.role}
+                  {userId != null ? ` · ID #${userId}` : ''}
+                </small>
               </div>
             </div>
           </div>
@@ -209,11 +269,17 @@ function Console({ session, onLogout }) {
         {section === 'overview' && (
           <OverviewView
             session={session}
+            canManage={canManage}
             policies={policies}
             claims={claims}
             settlements={settlements}
             onNavigate={setSection}
+            onInspectClaim={(claimId) => {
+              setInspectClaimId(claimId);
+              setSection('claims');
+            }}
             onOpenNewPolicy={() => {
+              if (!canManage) return;
               setSection('policies');
               setQuickNewPolicy(true);
             }}
@@ -228,10 +294,12 @@ function Console({ session, onLogout }) {
           <PoliciesView
             policies={policies}
             claims={claims}
+            canManage={canManage}
+            userId={userId}
             token={session.token}
             onRefresh={refreshAll}
             onNotify={notify}
-            externalModalOpen={quickNewPolicy}
+            externalModalOpen={canManage && quickNewPolicy}
             onCloseExternalModal={() => setQuickNewPolicy(false)}
           />
         )}
@@ -242,11 +310,14 @@ function Console({ session, onLogout }) {
             policies={policies}
             settlements={settlements}
             canManage={canManage}
+            userId={userId}
             token={session.token}
             onRefresh={refreshAll}
             onNotify={notify}
             externalSubmitOpen={quickSubmitClaim}
             onCloseExternalSubmit={() => setQuickSubmitClaim(false)}
+            initialInspectClaimId={inspectClaimId}
+            onClearInitialInspect={() => setInspectClaimId(null)}
           />
         )}
 
@@ -286,6 +357,17 @@ function Console({ session, onLogout }) {
               <strong>Status: {gatewayOnline ? 'Connected' : 'Unreachable'}</strong>
               <p>Routes /auth, /policies, /claims, /settlements via Eureka discovery.</p>
             </div>
+          </div>
+          <div className="service-health-grid">
+            <span className={`health-chip ${serviceHealth.policies ? 'chip-up' : 'chip-down'}`}>
+              Policy Service: {serviceHealth.policies ? 'UP' : 'DOWN'}
+            </span>
+            <span className={`health-chip ${serviceHealth.claims ? 'chip-up' : 'chip-down'}`}>
+              Claim Service: {serviceHealth.claims ? 'UP' : 'DOWN'}
+            </span>
+            <span className={`health-chip ${serviceHealth.settlements ? 'chip-up' : 'chip-down'}`}>
+              Settlement Service: {serviceHealth.settlements ? 'UP' : 'DOWN'}
+            </span>
           </div>
           <pre className="json-box">
             {gatewayStats ? JSON.stringify(gatewayStats, null, 2) : 'No load balancer stats available yet.'}

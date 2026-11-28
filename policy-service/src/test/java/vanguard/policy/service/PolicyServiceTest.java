@@ -166,4 +166,26 @@ class PolicyServiceTest {
 		boolean deleted = policyService.deletePolicy(99L);
 		assertFalse(deleted);
 	}
+
+	@Test
+	void testAddPolicy_InvalidStatus_ThrowsException() {
+		Policy policy = new Policy();
+		policy.setUserId(1L);
+		policy.setCoverageAmount(new BigDecimal("5000.00"));
+		policy.setPolicyStatus("UNKNOWN_STATUS");
+
+		assertThrows(IllegalArgumentException.class, () -> policyService.addPolicy(policy));
+	}
+
+	@Test
+	void testUpdatePolicy_InvalidStatus_ThrowsException() {
+		Policy existing = new Policy();
+		existing.setPolicyId(1L);
+		when(policyRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+		Policy updateData = new Policy();
+		updateData.setPolicyStatus("BOGUS");
+
+		assertThrows(IllegalArgumentException.class, () -> policyService.updatePolicy(1L, updateData));
+	}
 }

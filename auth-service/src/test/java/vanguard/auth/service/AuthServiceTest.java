@@ -116,4 +116,41 @@ class AuthServiceTest {
 		Map<String, Object> result = authService.login("   ", "pass");
 		assertEquals("error", result.get("status"));
 	}
+
+	@Test
+	void testRegister_InvalidRole_Rejected() {
+		when(userRepository.existsByUsername("dave")).thenReturn(false);
+
+		Map<String, Object> result = authService.register("dave", "secret", "SUPERUSER");
+		assertEquals("error", result.get("status"));
+		assertTrue(result.get("message").toString().contains("Invalid role"));
+	}
+
+	@Test
+	void testRegister_TrimsUsernameBeforeDuplicateCheck() {
+		when(userRepository.existsByUsername("alice")).thenReturn(true);
+
+		Map<String, Object> result = authService.register("  alice  ", "secret", "POLICYHOLDER");
+		assertEquals("error", result.get("status"));
+		assertTrue(result.get("message").toString().contains("already exists"));
+	}
+
+	@Test
+	void testLogin_IncludesUserIdInResponseAndToken() {
+		User user = new User();
+		user.setId(42L);
+		user.setUsername("holder42");
+		user.setPassword("encodedPassword");
+		user.setRole("POLICYHOLDER");
+
+		when(userRepository.findByUsername("holder42")).thenReturn(user);
+		when(passwordEncoder.matches("rawPass", "encodedPassword")).thenReturn(true);
+		when(jwtService.generateToken("holder42", "POLICYHOLDER", 42L)).thenReturn("token-with-id");
+
+		Map<String, Object> result = authService.login("holder42", "rawPass");
+
+		assertEquals("success", result.get("status"));
+		assertEquals("token-with-id", result.get("token"));
+		assertEquals(42L, result.get("userId"));
+	}
 }
