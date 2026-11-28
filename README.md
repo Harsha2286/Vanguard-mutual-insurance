@@ -2,8 +2,7 @@
 
 Microservices project for Vanguard Mutual: validates policy coverage, takes in
 claims, and executes settlement payouts. Built as six independent Spring Boot
-Maven projects that all share one PostgreSQL database, `vanguard-mutual`.
-
+Maven projects that all share one PostgreSQL database for the  `vanguard-mutual`.
 ## Architecture
 
 ```
@@ -44,8 +43,8 @@ Maven projects that all share one PostgreSQL database, `vanguard-mutual`.
   calls **Settlement Service** to create a payout record (Claim → Settlement).
 * **settlement-service** — owns the `settlement` table and executes payouts.
 
-Every service except Auth is an OAuth2 **resource server** that validates the
-JWT locally using a shared HMAC secret (`jwt.secret` in each
+Every service except this Auth is an OAuth2 **resource server** that validates the
+JWT locally using an shared HMAC secret (`jwt.secret` in each
 `application.properties` — keep these identical across services). The Gateway
 itself does not validate tokens; it just routes and load-balances, exactly
 like the brief asks.
@@ -59,7 +58,6 @@ CREATE DATABASE "vanguard-mutual";
 ```
 
 Every `application.properties` is already set to:
-
 ```
 spring.datasource.url=jdbc:postgresql://localhost:5432/vanguard-mutual
 spring.datasource.username=postgres
