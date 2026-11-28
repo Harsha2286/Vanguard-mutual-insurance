@@ -2,8 +2,7 @@
 
 Microservices project for Vanguard Mutual: validates policy coverage, takes in
 claims, and executes settlement payouts. Built as six independent Spring Boot
-Maven projects that all share one PostgreSQL database, `vanguard-mutual`.
-
+Maven projects that all share one PostgreSQL database for the  `vanguard-mutual`.
 ## Architecture
 
 ```
@@ -59,7 +58,6 @@ CREATE DATABASE "vanguard-mutual";
 ```
 
 Every `application.properties` is already set to:
-
 ```
 spring.datasource.url=jdbc:postgresql://localhost:5432/vanguard-mutual
 spring.datasource.username=postgres
