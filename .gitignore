@@ -20,3 +20,5 @@
 !.env.example**/.terraform/* 
 *.tfstate 
 *.tfstate.* 
+
+frontend/node_modules/
