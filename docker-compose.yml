@@ -1,3 +1,4 @@
+version: '3.8'
 
 networks:
   vanguard-net:
@@ -15,7 +16,9 @@ services:
     environment:
       POSTGRES_DB: vanguard-mutual
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: vanguard_secure_password_2026!
+    ports:
+      - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     networks:
@@ -36,6 +39,8 @@ services:
       dockerfile: Dockerfile
     container_name: vanguard-eureka-server
     restart: unless-stopped
+    ports:
+      - "9000:9000"
     environment:
       SPRING_APPLICATION_NAME: eureka-server
       SERVER_PORT: 9000
@@ -62,6 +67,8 @@ services:
       dockerfile: Dockerfile
     container_name: vanguard-api-gateway
     restart: unless-stopped
+    ports:
+      - "8080:8080"
     depends_on:
       eureka-server:
         condition: service_healthy
@@ -84,6 +91,8 @@ services:
       dockerfile: Dockerfile
     container_name: vanguard-auth-service
     restart: unless-stopped
+    ports:
+      - "8081:8081"
     depends_on:
       eureka-server:
         condition: service_healthy
@@ -94,10 +103,10 @@ services:
       SERVER_PORT: 8081
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/vanguard-mutual
       SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      SPRING_DATASOURCE_PASSWORD: vanguard_secure_password_2026!
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:9000/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_SECRET: VanguardMutualInsuranceSuperSecretSigningKey2026!
       JAVA_OPTS: "-Xms64m -Xmx160m -XX:+UseSerialGC"
     networks:
       - vanguard-net
@@ -112,6 +121,8 @@ services:
       dockerfile: Dockerfile
     container_name: vanguard-policy-service
     restart: unless-stopped
+    ports:
+      - "8082:8082"
     depends_on:
       eureka-server:
         condition: service_healthy
@@ -122,10 +133,10 @@ services:
       SERVER_PORT: 8082
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/vanguard-mutual
       SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      SPRING_DATASOURCE_PASSWORD: vanguard_secure_password_2026!
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:9000/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_SECRET: VanguardMutualInsuranceSuperSecretSigningKey2026!
       JAVA_OPTS: "-Xms64m -Xmx160m -XX:+UseSerialGC"
     networks:
       - vanguard-net
@@ -140,6 +151,8 @@ services:
       dockerfile: Dockerfile
     container_name: vanguard-claim-service
     restart: unless-stopped
+    ports:
+      - "8083:8083"
     depends_on:
       eureka-server:
         condition: service_healthy
@@ -150,10 +163,10 @@ services:
       SERVER_PORT: 8083
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/vanguard-mutual
       SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      SPRING_DATASOURCE_PASSWORD: vanguard_secure_password_2026!
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:9000/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_SECRET: VanguardMutualInsuranceSuperSecretSigningKey2026!
       JAVA_OPTS: "-Xms64m -Xmx160m -XX:+UseSerialGC"
     networks:
       - vanguard-net
@@ -168,6 +181,8 @@ services:
       dockerfile: Dockerfile
     container_name: vanguard-settlement-service
     restart: unless-stopped
+    ports:
+      - "8084:8084"
     depends_on:
       eureka-server:
         condition: service_healthy
@@ -178,10 +193,10 @@ services:
       SERVER_PORT: 8084
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/vanguard-mutual
       SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      SPRING_DATASOURCE_PASSWORD: vanguard_secure_password_2026!
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:9000/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_SECRET: VanguardMutualInsuranceSuperSecretSigningKey2026!
       JAVA_OPTS: "-Xms64m -Xmx160m -XX:+UseSerialGC"
     networks:
       - vanguard-net
@@ -189,16 +204,3 @@ services:
       resources:
         limits:
           memory: 320M
-
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: vanguard-frontend
-    restart: unless-stopped
-    ports:
-      - "80:80"
-    depends_on:
-      - api-gateway
-    networks:
-      - vanguard-net

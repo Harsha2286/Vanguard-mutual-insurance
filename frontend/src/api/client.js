@@ -1,7 +1,7 @@
-const DEFAULT_GATEWAY = '';
+const DEFAULT_GATEWAY = import.meta.env.DEV ? '' : 'http://localhost:8080';
 
 export const API_URL = import.meta.env.VITE_API_URL || DEFAULT_GATEWAY;
-export const DISPLAY_API_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:8080' : window.location.origin);
+export const DISPLAY_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 
 let onUnauthorized = null;
 
@@ -101,4 +101,3 @@ export const settlementsApi = {
 export const gatewayApi = {
   stats: () => apiRequest('/gateway/stats'),
 };
-
